@@ -4,6 +4,7 @@ transcript
 *.macro
 *.log
 *.txt
+!verif/test_vectors/nist_sp800_232/*.txt
 
 #MacOS Metadata
 .DS_Store

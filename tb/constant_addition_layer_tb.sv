@@ -115,10 +115,6 @@ module constant_addition_layer_tb #(
     integer max_tests = 20;
 
     initial begin
-        // *** Required for verilator ***
-        $dumpfile("constant_addition_layer_tb.vcd");
-        $dumpvars(0, constant_addition_layer_tb);
-
         error_count = 0;
 
         // Test 1 All Zero Input Array
