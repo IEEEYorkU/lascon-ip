@@ -37,10 +37,10 @@ The top-level module `lascon_top` utilizes standard AXI4-Stream interfaces for d
 
 | Port Family | Description |
 | :--- | :--- |
-| `mode_i` | Operating mode: `00` (AEAD128), `01` (Hash256), `10` (XOF128), `11` (CXOF128) |
-| `start_i`, `busy_o`, `done_o` | Basic control signals for initiating and monitoring operations |
-| `s_axis_*` | AXI4-Stream slave for data input (Key, Nonce, AD, PT, CT, Msg, Z) |
-| `m_axis_*` | AXI4-Stream master for data output (CT, PT, Tag, Digest) |
+| `mode_i` | 3-bit operating mode: `000` (AEAD128 Enc), `001` (AEAD128 Dec), `010` (Hash256), `011` (XOF128), `100` (CXOF128) |
+| `start_i`, `abort_i`, `busy_o`, `done_o`, `tag_fail_o` | Control and status signals for initiating, aborting, and monitoring operations |
+| `s_axis_*` | AXI4-Stream slave for Little-Endian data input (Key, Nonce, AD, PT, CT, Msg, Z) |
+| `m_axis_*` | AXI4-Stream master for Little-Endian data output (CT, PT, Tag, Digest) |
 
 ### AEAD Encryption/Decryption
 
@@ -86,40 +86,47 @@ The test suite uses a Makefile to drive simulations.
 # Run all tests using the default simulator (VSIM)
 make
 
-# Run a specific testbench (e.g., lascon_top_tb)
-make run_lascon_top_tb
+# Run a specific testbench (e.g., official NIST SP 800-232 KAT suite in Verilator)
+make run_lascon_nist_kat_tb SIM=verilator
 
 # Run all tests using Verilator
 make SIM=verilator
+
+# Enable opt-in VCD waveform dumping and pass runtime plusargs
+make run_lascon_nist_kat_tb SIM=verilator WAVES=1 SIM_ARGS="+ONLY_MODE=HASH +MAX_VECTORS=1"
 ```
 
 ## Verification Status
 
-The accelerator is rigorously tested against software reference models. Continuous Integration (CI) is managed via GitHub Actions calling the `lascon-build-tools` pipeline.
+The accelerator is verified against both unit/integration reference models and all **5,352 official NIST SP 800-232 Known Answer Test (KAT)** transactions across AEAD128 (Enc/Dec), Hash256, XOF128, and CXOF128. Continuous Integration (CI) is managed via GitHub Actions calling the `lascon-build-tools` pipeline.
 
 | Testbench | Coverage | Status |
 | :--- | :--- | :--- |
-| `lascon_core_tb` | Permutation rounds (p_C, p_S, p_L) | Passing |
-| `lascon_padder_tb` | AXI stream padding and rate alignment | Passing |
+| `lascon_nist_kat_tb` | 5,352 official NIST SP 800-232 KATs (back-to-back, no reset, random AXI stalls) | Passing |
+| `lascon_core_tb` / `lascon_core_tt_tb` | Permutation rounds (`p_C`, `p_S`, `p_L`) for baseline & TT variants | Passing |
+| `lascon_padder_tb` | AXI4-Stream Little-Endian `0x01` padding and rate alignment | Passing |
 | `constant_addition_layer_tb` | Round constant addition | Passing |
 | `linear_diffusion_layer_tb` | Linear diffusion layer | Passing |
 | `substitution_layer_tb` | S-box substitution layer | Passing |
-| `hash_fsm_tb` | Hash state machine | Passing |
-| `aead_fsm_tb` | AEAD state machine | Passing |
-| `lascon_top_tb` | Full system integration and continuous streams | Passing |
+| `hash_fsm_tb` | Hash/XOF/CXOF state machine | Passing |
+| `aead_fsm_tb` | AEAD128 state machine | Passing |
+| `lascon_top_tb` / `lascon_top_tt_tb` | Full system integration and continuous streams | Passing |
+| `lascon_axi_wrapper_tb` | AXI4-Lite CSR read/write, W1C status, and IRQ generation | Passing |
 
-> **Note:** Performance characterization (throughput, clock frequency, and resource utilization) is ongoing. Synthesis results will be published here as the design matures.
+> **Note:** Baseline Yosys FPGA and Sky130 ASIC synthesis metrics are tracked in `synth/metrics/`.
 
 ## Repository Structure
 
 ```
 lascon-ip/
 ├── .github/      # CI/CD Workflows
-├── build-tools/  # Submodule: Centralized build scripts
-├── docs/         # Architecture documentation
+├── build-tools/  # Submodule: Centralized build & synthesis scripts
+├── docs/         # Architecture and optimization documentation
+├── fpga/         # PYNQ-Z2 bring-up strategy and Vivado setup guides
 ├── rtl/          # SystemVerilog source code
+├── synth/        # Baseline FPGA & Sky130 ASIC synthesis metrics
 ├── tb/           # SystemVerilog testbenches
-├── verif/        # Python scripts and generated test vectors
+├── verif/        # Python test scripts and official NIST SP 800-232 KAT vectors
 ├── Makefile      # Top-level simulation driver
 └── README.md     # You are here
 ```

@@ -12,8 +12,8 @@ In this accelerator's architecture, the `hash_fsm` operates strictly as the "Bra
 
 This decoupled philosophy manifests in several key ways:
 * **Zero Padding Logic:** The FSM does not process raw byte-enables (`TKEEP`) or message data (`TDATA`). It only receives AXI-Stream handshake control signals (`padded_tvalid_i`, `padded_tlast_i`) and packet metadata (`padded_tuser_i`) from the Padder/Framer unit, while the 64-bit data stream (`padded_tdata`) is routed directly to the Core/XOR unit.
-* **Externalized XOR:** During the absorbing phase, the FSM does not compute the internal `S0 <- S0 XOR M_i` operation. Instead, it asserts `xor_sel_o` and `core_in_data_sel_o` to route the padded AXI stream and the core's state through the top-level `xor64` unit.
-* **Datapath Bypass (Squeezing):** During the squeezing phase, the FSM does not read data out of the core to pass it to the AXI Master bus. Instead, the top-level arbiter routes the core's output (`core_data_o`) directly to `m_axis_tdata` (with byte swapping applied). The FSM merely sets the correct word select address (`S0`) and manages the `tvalid`/`tready` handshake.
+* **Externalized XOR:** During the absorbing phase, the FSM does not compute the internal `S0 <- S0 XOR M_i` operation. Instead, it drives `in_data_sel_o` (`DATA_IN_XOR_AXI_SEL`) to route the padded AXI stream and the core's state through the inlined XOR datapath in `lascon_top`.
+* **Datapath Bypass (Squeezing):** During the squeezing phase, the FSM does not read data out of the core to pass it to the AXI Master bus. Instead, the top-level arbiter routes the Little-Endian core output (`core_data_o`) directly to `m_axis_tdata`. The FSM merely sets the correct word select address (`S0`) and manages the `tvalid`/`tready` handshake.
 
 ---
 

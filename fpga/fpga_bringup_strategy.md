@@ -45,6 +45,9 @@ The wrapper will translate memory transactions from Python into hardware pulses 
 
 By implementing this wrapper, our Python script can simply execute `register_map.start = 1` to kick off the encryption.
 
+> [!NOTE]
+> **Upcoming AXI DMA `TUSER` Adaptation:** Standard Xilinx AXI DMA (`axi_dma`) in simple mode does not drive per-beat `s_axis_tuser` sideband signals (`TUSER_KEY`, `TUSER_NONCE`, `TUSER_AD`, `TUSER_PT`, etc.) from a single memory buffer. Before Vivado IP packaging, `lascon_axi_wrapper.sv` will be extended to accept metadata (Key, Nonce, AD/Data lengths) via AXI4-Lite CSRs and use an internal beat-counting FSM to generate `s_axis_tuser` and segment `s_axis_tlast` boundaries for `lascon_top` automatically.
+
 ## 5. Repository Structure
 To keep the repository clean and prevent massive Vivado build logs from bloating the version control history, we will enforce strict `.gitignore` rules for Vivado artifacts (`.Xil`, `*.xpr`, `*.jou`, `*.runs/`).
 
