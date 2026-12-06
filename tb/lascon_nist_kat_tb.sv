@@ -20,7 +20,7 @@
  * Optional Simulation Plusargs (pass via SIM_ARGS="..."):
  *   +MAX_VECTORS=<N>    : Limit number of vectors run per suite (0 = all)
  *   +ONLY_MODE=<MODE>   : Run only one suite: HASH, XOF, CXOF, or AEAD
- *   +STOP_ON_FAIL       : Stop immediately on the first mismatch
+ *   +STOP_ON_FAIL=1     : Stop immediately on the first mismatch
  *   (Use make WAVES=1 to dump lascon_nist_kat_tb.vcd)
  * ============================================================================= */
 
@@ -636,9 +636,9 @@ module lascon_nist_kat_tb #(
     // Main Test Entry Point
     // =========================================================================
     initial begin
-        void'($value$plusargs("MAX_VECTORS=%d", cfg_max_vectors));
-        void'($value$plusargs("ONLY_MODE=%s",   cfg_only_mode));
-        if ($test$plusargs("STOP_ON_FAIL")) cfg_stop_on_fail = 1'b1;
+        void'($value$plusargs("MAX_VECTORS=%d",  cfg_max_vectors));
+        void'($value$plusargs("ONLY_MODE=%s",    cfg_only_mode));
+        void'($value$plusargs("STOP_ON_FAIL=%d", cfg_stop_on_fail));
 
         $display("=========================================================================");
         $display("   LASCON NIST SP 800-232 OFFICIAL KAT VERIFICATION SUITE");
