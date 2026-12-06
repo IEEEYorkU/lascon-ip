@@ -130,9 +130,6 @@ module lascon_padder_tb #(
     // MAIN
     // =========================================================================
     initial begin
-        $dumpfile("lascon_padder_tb.vcd");
-        $dumpvars(0, lascon_padder_tb);
-
         test_id          = 0;
         num_random_tests = 500;
 

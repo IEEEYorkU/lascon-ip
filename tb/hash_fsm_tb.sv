@@ -162,9 +162,6 @@ module hash_fsm_tb #(
     // Phase 2: Main Test Execution
     // =======================================================================
     initial begin
-        $dumpfile("hash_fsm_tb.vcd");
-        $dumpvars(0, hash_fsm_tb);
-
         $display("\n==================================================");
         $display("   Starting Lascon Hash FSM Verification");
         $display("==================================================\n");
