@@ -43,28 +43,20 @@ module lascon_padder_tb #(
     logic mismatch;
 
     // =========================================================================
-    // Software Reference Models
+    // Software Reference Models (NIST SP 800-232 Little-Endian)
     // =========================================================================
 
-    // Simulates the physical wire-crossing Byte Swap
-    function automatic ascon_word_t swap_bytes(input ascon_word_t data);
-        return {data[7:0],   data[15:8],  data[23:16], data[31:24],
-                data[39:32], data[47:40], data[55:48], data[63:56]};
-    endfunction
-
-    // Simulates the Big-Endian 0x80 padding injection
+    // Simulates the NIST SP 800-232 Little-Endian 0x01 padding injection
     function automatic ascon_word_t ref_padded(input ascon_word_t data, input logic [7:0] keep);
         ascon_word_t result = 64'b0;
-        int byte_idx = 7; // Start placing at the MSB
         logic found = 1'b0;
 
         for (int i = 0; i < 8; i++) begin
             if (!found) begin
                 if (keep[i] == 1'b1) begin
-                    result[byte_idx*8 +: 8] = data[i*8 +: 8];
-                    byte_idx--;
+                    result[i*8 +: 8] = data[i*8 +: 8];
                 end else begin
-                    result[byte_idx*8 +: 8] = 8'h80;
+                    result[i*8 +: 8] = 8'h01;
                     found = 1'b1;
                 end
             end
@@ -117,7 +109,7 @@ module lascon_padder_tb #(
         $display("\n[FAIL] test_id=%0d  (%s)", tid, label);
         $display("  DATA | EXP: %h | DUT: %h", exp_val, got);
         $display("  KEEP | DUT: %h  TLAST | DUT: %b", got_keep, got_last);
-        $finish;
+        $fatal(1, "lascon_padder_tb mismatch");
     endtask
 
     // Test variables
@@ -136,7 +128,7 @@ module lascon_padder_tb #(
         $display("Starting Lascon Padder Testbench");
 
         // =====================================================================
-        // Test 1: GROUP A pass-through (KEY) — Expected swapped data
+        // Test 1: GROUP A pass-through (KEY) — Expected Little-Endian pass-through
         // =====================================================================
         apply_reset(); mode_i = MODE_AEAD_ENC;
         rand_d = rand_word();
@@ -147,24 +139,24 @@ module lascon_padder_tb #(
             end
             begin
                 collect_beat(out_data, out_keep, out_last);
-                mismatch = (out_data !== swap_bytes(rand_d)) || out_last; // Swapped check
-                if (mismatch) fail_mismatch(test_id, "KEY beat0", out_data, swap_bytes(rand_d), out_keep, out_last);
+                mismatch = (out_data !== rand_d) || out_last;
+                if (mismatch) fail_mismatch(test_id, "KEY beat0", out_data, rand_d, out_keep, out_last);
 
                 collect_beat(out_data, out_keep, out_last);
-                mismatch = (out_data !== swap_bytes(rand_d)) || !out_last; // Swapped check
-                if (mismatch) fail_mismatch(test_id, "KEY beat1", out_data, swap_bytes(rand_d), out_keep, out_last);
+                mismatch = (out_data !== rand_d) || !out_last;
+                if (mismatch) fail_mismatch(test_id, "KEY beat1", out_data, rand_d, out_keep, out_last);
             end
         join
         $display("Test 1: KEY Pass-Through PASSED.");
         test_id++;
 
         // =====================================================================
-        // Test 2: HASH partial final word — 0x80 injected, tkeep forced 0xFF
+        // Test 2: HASH partial final word — 0x01 injected in Little-Endian
         // =====================================================================
         apply_reset(); mode_i = MODE_HASH256;
         rand_d   = rand_word();
         rand_k   = rand_partial_keep();
-        exp_data = ref_padded(rand_d, rand_k); // Now Big-Endian
+        exp_data = ref_padded(rand_d, rand_k); // Little-Endian SP 800-232
         fork
             send_beat(rand_d, rand_k, TUSER_MSG, 1);
             begin
@@ -177,7 +169,7 @@ module lascon_padder_tb #(
         test_id++;
 
         // =====================================================================
-        // Test 3: HASH full final word — carry block 0x8000...0000 must follow
+        // Test 3: HASH full final word — carry block 0x0000...0001 must follow
         // =====================================================================
         apply_reset(); mode_i = MODE_HASH256;
         rand_d = rand_word();
@@ -185,11 +177,11 @@ module lascon_padder_tb #(
             send_beat(rand_d, 8'hFF, TUSER_MSG, 1);
             begin
                 collect_beat(out_data, out_keep, out_last);
-                mismatch = (out_data !== swap_bytes(rand_d)) || out_last; // Swapped check
-                if (mismatch) fail_mismatch(test_id, "HASH full word0", out_data, swap_bytes(rand_d), out_keep, out_last);
+                mismatch = (out_data !== rand_d) || out_last;
+                if (mismatch) fail_mismatch(test_id, "HASH full word0", out_data, rand_d, out_keep, out_last);
                 collect_beat(out_data, out_keep, out_last);
-                mismatch = (out_data !== 64'h8000_0000_0000_0000) || !out_last;
-                if (mismatch) fail_mismatch(test_id, "HASH carry", out_data, 64'h8000_0000_0000_0000, out_keep, out_last);
+                mismatch = (out_data !== 64'h0000_0000_0000_0001) || !out_last;
+                if (mismatch) fail_mismatch(test_id, "HASH carry", out_data, 64'h0000_0000_0000_0001, out_keep, out_last);
             end
         join
         $display("Test 3: HASH Full Final Word (Carry Block) PASSED.");
@@ -226,8 +218,8 @@ module lascon_padder_tb #(
             send_beat(rand_d, rand_k, TUSER_CT, 1);
             begin
                 collect_beat(out_data, out_keep, out_last);
-                mismatch = (out_data !== swap_bytes(rand_d)) || (out_keep !== rand_k) || !out_last; // Swapped check
-                if (mismatch) fail_mismatch(test_id, "CT pass-through", out_data, swap_bytes(rand_d), out_keep, out_last);
+                mismatch = (out_data !== rand_d) || (out_keep !== rand_k) || !out_last;
+                if (mismatch) fail_mismatch(test_id, "CT pass-through", out_data, rand_d, out_keep, out_last);
             end
         join
         $display("Test 5: CT Strict Pass-Through PASSED.");
@@ -327,11 +319,11 @@ module lascon_padder_tb #(
                     begin
                         for (int b = 0; b < num_beats; b++) collect_beat(out_data, out_keep, out_last);
                         collect_beat(out_data, out_keep, out_last);
-                        mismatch = (out_data !== swap_bytes(rand_d)) || out_last; // Swapped check
-                        if (mismatch) fail_mismatch(test_id, "RAND HASH full word0", out_data, swap_bytes(rand_d), out_keep, out_last);
+                        mismatch = (out_data !== rand_d) || out_last;
+                        if (mismatch) fail_mismatch(test_id, "RAND HASH full word0", out_data, rand_d, out_keep, out_last);
                         collect_beat(out_data, out_keep, out_last);
-                        mismatch = (out_data !== 64'h8000_0000_0000_0000) || !out_last;
-                        if (mismatch) fail_mismatch(test_id, "RAND HASH carry", out_data, 64'h8000_0000_0000_0000, out_keep, out_last);
+                        mismatch = (out_data !== 64'h0000_0000_0000_0001) || !out_last;
+                        if (mismatch) fail_mismatch(test_id, "RAND HASH carry", out_data, 64'h0000_0000_0000_0001, out_keep, out_last);
                     end
                 join
 
@@ -365,8 +357,8 @@ module lascon_padder_tb #(
                     send_beat(rand_d, rand_k, TUSER_CT, 1);
                     begin
                         collect_beat(out_data, out_keep, out_last);
-                        mismatch = (out_data !== swap_bytes(rand_d)) || (out_keep !== rand_k) || !out_last; // Swapped check
-                        if (mismatch) fail_mismatch(test_id, "RAND CT pass", out_data, swap_bytes(rand_d), out_keep, out_last);
+                        mismatch = (out_data !== rand_d) || (out_keep !== rand_k) || !out_last;
+                        if (mismatch) fail_mismatch(test_id, "RAND CT pass", out_data, rand_d, out_keep, out_last);
                     end
                 join
             end

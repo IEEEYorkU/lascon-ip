@@ -67,39 +67,37 @@ module lascon_padder (
 
     logic is_aead_mode;
     assign is_aead_mode = ((mode_i == MODE_AEAD_ENC) || (mode_i == MODE_AEAD_DEC));
-    logic pad_word2_is_80_reg, pad_word2_data_next;
+    logic pad_word2_is_01_reg, pad_word2_data_next;
     // Registers for multi-cycle padding generation
     ascon_word_t masked_data;
     axi_tuser_t held_tuser_next, held_tuser_reg;
 
     // -----------------------------------------------------------------------
-    // 1. Endianness & Padding Generators
+    // 1. Padding Generator (NIST SP 800-232 Little-Endian)
     // -----------------------------------------------------------------------
 
-
-
-    // Converts LE AXI data directly into padded BE Ascon data based on TKEEP
+    // Applies NIST SP 800-232 Little-Endian 0x01 padding based on TKEEP
     function automatic ascon_word_t apply_padding(
         input ascon_word_t data,
         input logic [7:0]  keep
     );
         case (keep)
-            8'h00:   apply_padding = {8'h80, 56'h00_00_00_00_00_00_00};
-            8'h01:   apply_padding = {data[7:0], 8'h80, 48'h00_00_00_00_00_00};
-            8'h03:   apply_padding = {data[7:0], data[15:8], 8'h80, 40'h00_00_00_00_00};
-            8'h07:   apply_padding = {data[7:0], data[15:8], data[23:16], 8'h80, 32'h00_00_00_00};
-            8'h0F:   apply_padding = {data[7:0], data[15:8], data[23:16], data[31:24], 8'h80, 24'h00_00_00};
-            8'h1F:   apply_padding = {data[7:0], data[15:8], data[23:16], data[31:24], data[39:32], 8'h80, 16'h00_00};
-            8'h3F:   apply_padding = {data[7:0], data[15:8], data[23:16], data[31:24], data[39:32], data[47:40], 8'h80, 8'h00};
-            8'h7F:   apply_padding = {data[7:0], data[15:8], data[23:16], data[31:24], data[39:32], data[47:40], data[55:48], 8'h80};
-            default: apply_padding = swap_bytes(data);
+            8'h00:   apply_padding = {56'h00_00_00_00_00_00_00, 8'h01};
+            8'h01:   apply_padding = {48'h00_00_00_00_00_00, 8'h01, data[7:0]};
+            8'h03:   apply_padding = {40'h00_00_00_00_00, 8'h01, data[15:0]};
+            8'h07:   apply_padding = {32'h00_00_00_00, 8'h01, data[23:0]};
+            8'h0F:   apply_padding = {24'h00_00_00, 8'h01, data[31:0]};
+            8'h1F:   apply_padding = {16'h00_00, 8'h01, data[39:0]};
+            8'h3F:   apply_padding = {8'h00, 8'h01, data[47:0]};
+            8'h7F:   apply_padding = {8'h01, data[55:0]};
+            default: apply_padding = data;
         endcase
     endfunction
 
     // Power Optimization: Only compute padding on valid, final, partial words
-    // belonging to a padding group. Otherwise, just execute the byte-swap.
+    // belonging to a padding group. Otherwise pass Little-Endian data straight through.
     always_comb begin
-        masked_data = swap_bytes(s_axis_tdata_i);
+        masked_data = s_axis_tdata_i;
 
         if (s_axis_tvalid_i && is_padding_group && s_axis_tlast_i && (s_axis_tkeep_i != 8'hFF)) begin
             masked_data = apply_padding(s_axis_tdata_i, s_axis_tkeep_i);
@@ -112,15 +110,15 @@ module lascon_padder (
 
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            state              <= STATE_IDLE_PASS;
-            held_tuser_reg     <= TUSER_RESERVED;
-            pad_word2_is_80_reg <= '0;
-            word_count_reg     <= 1'b0;
+            state               <= STATE_IDLE_PASS;
+            held_tuser_reg      <= TUSER_RESERVED;
+            pad_word2_is_01_reg <= '0;
+            word_count_reg      <= 1'b0;
         end else begin
-            state              <= next_state;
-            held_tuser_reg     <= held_tuser_next;
-            pad_word2_is_80_reg <= pad_word2_data_next;
-            word_count_reg     <= word_count_next;
+            state               <= next_state;
+            held_tuser_reg      <= held_tuser_next;
+            pad_word2_is_01_reg <= pad_word2_data_next;
+            word_count_reg      <= word_count_next;
         end
     end
 
@@ -128,7 +126,7 @@ module lascon_padder (
         next_state          = state;
         word_count_next     = word_count_reg;
         held_tuser_next     = held_tuser_reg;
-        pad_word2_data_next = pad_word2_is_80_reg;
+        pad_word2_data_next = pad_word2_is_01_reg;
 
         // Default Pass-Through Assignments
         s_axis_tready_o = padded_tready_i;
@@ -202,11 +200,11 @@ module lascon_padder (
             end
 
             STATE_PAD_WORD1: begin
-                // WORD1: Emits the NIST SP 800-232 mandatory Ascon padding bit (0x80)
+                // WORD1: Emits the NIST SP 800-232 mandatory Ascon padding bit (0x01)
                 // to start a new supplemental block when the rate r=128 is perfectly full.
                 s_axis_tready_o = 1'b0;
                 padded_tvalid_o = 1'b1;
-                padded_tdata_o  = 64'h8000_0000_0000_0000;
+                padded_tdata_o  = 64'h0000_0000_0000_0001;
                 padded_tkeep_raw_o = 8'h00; // Synthetic word has no real payload
                 padded_tuser_o  = held_tuser_reg;
                 padded_tlast_o  = 1'b0;
@@ -218,11 +216,11 @@ module lascon_padder (
             end
 
            STATE_PAD_WORD2: begin
-                // WORD2: Emits the final 64-bit padding word (either the 0x80 carrier for r=64
+                // WORD2: Emits the final 64-bit padding word (either the 0x01 carrier for r=64
                 // or a zero-filler for r=128) to complete the NIST SP 800-232 rate multiple.
                 s_axis_tready_o = 1'b0;
                 padded_tvalid_o = 1'b1;
-                padded_tdata_o  = {pad_word2_is_80_reg, 63'b0};
+                padded_tdata_o  = {63'b0, pad_word2_is_01_reg};
                 padded_tkeep_raw_o = 8'h00; // Synthetic word has no real payload
                 padded_tuser_o  = held_tuser_reg;
                 padded_tlast_o  = 1'b1;

@@ -89,11 +89,6 @@ module lascon_top_tb #(
     // =======================================================================
     // Testbench Helper Tasks
     // =======================================================================
-    function automatic ascon_word_t swap_bytes(input ascon_word_t data);
-        return {data[7:0],   data[15:8],  data[23:16], data[31:24],
-                data[39:32], data[47:40], data[55:48], data[63:56]};
-    endfunction
-
     task automatic apply_reset();
         rst = 1; start_i = 0; abort_i = 0;
         mode_i = MODE_HASH256; xof_len_i = 0;
@@ -168,11 +163,11 @@ module lascon_top_tb #(
             abort_i = 1'b0;                 // De-assert safely
         end
 
-        // Verify Output
+        // Verify Output (NIST SP 800-232 Little-Endian)
         for (int i = 0; i < target_words; i++) begin
-            if (swap_bytes(hw_digest[i]) !== exp_digest[i]) begin
+            if (hw_digest[i] !== exp_digest[i]) begin
                 $display("\n   [DEBUG DUMP] %s", test_name);
-                for(int j=0; j<target_words; j++) $display("   Word %0d | EXP: %h | HW_SWAPPED: %h", j, exp_digest[j], swap_bytes(hw_digest[j]));
+                for(int j=0; j<target_words; j++) $display("   Word %0d | EXP: %h | HW: %h", j, exp_digest[j], hw_digest[j]);
                 $fatal(1, "   [FAIL] %s: Digest mismatch on Word %0d.", test_name, i);
             end
         end
@@ -251,18 +246,18 @@ module lascon_top_tb #(
 
         while (!done_o) @(posedge clk);
 
-        // Verify Output CT
+        // Verify Output CT (NIST SP 800-232 Little-Endian)
         for (int i = 0; i < target_ct_words; i++) begin
-            if (swap_bytes(hw_ct[i]) !== exp_ct[i]) begin
-                $display("   [DEBUG] Word %0d | EXP: %h | HW_SWAPPED: %h", i, exp_ct[i], swap_bytes(hw_ct[i]));
+            if (hw_ct[i] !== exp_ct[i]) begin
+                $display("   [DEBUG] Word %0d | EXP: %h | HW: %h", i, exp_ct[i], hw_ct[i]);
                 $fatal(1, "   [FAIL] %s: Ciphertext mismatch on Word %0d.", test_name, i);
             end
         end
 
-        // Verify Output Tag
+        // Verify Output Tag (NIST SP 800-232 Little-Endian)
         for (int i = 0; i < 2; i++) begin
-            if (swap_bytes(hw_tag[i]) !== exp_tag[i]) begin
-                for(int j=0; j<2; j++) $display("   Word %0d | EXP: %h | HW_SWAPPED: %h", j, exp_tag[j], swap_bytes(hw_tag[j]));
+            if (hw_tag[i] !== exp_tag[i]) begin
+                for(int j=0; j<2; j++) $display("   Word %0d | EXP: %h | HW: %h", j, exp_tag[j], hw_tag[j]);
                 $fatal(1, "   [FAIL] %s: Tag mismatch on Word %0d.", test_name, i);
             end
         end
@@ -339,7 +334,8 @@ module lascon_top_tb #(
         // Verify Output PT only if we expect it to succeed
         if (!expected_tag_fail) begin
             for (int i = 0; i < target_pt_words; i++) begin
-                if (swap_bytes(hw_pt[i]) !== exp_pt[i]) begin
+                if (hw_pt[i] !== exp_pt[i]) begin
+                    $display("   [DEBUG] Word %0d | EXP: %h | HW: %h", i, exp_pt[i], hw_pt[i]);
                     $fatal(1, "   [FAIL] %s: Plaintext mismatch on Word %0d.", test_name, i);
                 end
             end
@@ -371,7 +367,7 @@ module lascon_top_tb #(
         sw_ref_state[0] = 64'h0000080100cc0002;
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         exp_digest[0] = sw_ref_state[0];
@@ -392,9 +388,9 @@ module lascon_top_tb #(
         sw_ref_state[0] = 64'h0000080100cc0002;
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h70617373776f7264;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6472_6f77_7373_6170;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         exp_digest[0] = sw_ref_state[0];
@@ -415,9 +411,9 @@ module lascon_top_tb #(
         sw_ref_state[0] = 64'h0000080100cc0002;
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h68656c6c6f20776f;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6f77_206f_6c6c_6568;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h726c648000000000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0164_6c72;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         exp_digest[0] = sw_ref_state[0];
@@ -438,7 +434,7 @@ module lascon_top_tb #(
         sw_ref_state[0] = 64'h0000080100cc0002;
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6173636f6e800000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_016e_6f63_7361;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         exp_digest[0] = sw_ref_state[0];
@@ -469,7 +465,7 @@ module lascon_top_tb #(
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (0 Bytes) ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing (16 Bytes = 2 Words) ---
@@ -492,14 +488,14 @@ module lascon_top_tb #(
         // Re-allocate the dynamic array for 8 expected words
         exp_digest = new[8];
 
-        // 1. Calculate Expected Result using Software Reference Model (BIG ENDIAN)
+        // 1. Calculate Expected Result using Software Reference Model (LITTLE ENDIAN)
         // --- Initialization ---
         sw_ref_state[0] = 64'h0000080000cc0003; // XOF128 IV
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing ("ascon" = 5 bytes) ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6173636f6e800000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_016e_6f63_7361;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing (64 Bytes = 8 Words) ---
@@ -533,9 +529,9 @@ module lascon_top_tb #(
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h70617373776f7264; // "password"
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6472_6f77_7373_6170; // "password"
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000; // Padder Spillover
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001; // Padder Spillover
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing ---
@@ -566,9 +562,9 @@ module lascon_top_tb #(
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing ("infinite") ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h696e66696e697465;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6574_696e_6966_6e69;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing ---
@@ -605,12 +601,12 @@ module lascon_top_tb #(
         sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0000;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
         // Z_1: Pad(Empty Z)
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (M) ---
         // M_0: Pad(Empty M)
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000;
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing (16 Bytes = 2 Words) ---
@@ -632,7 +628,7 @@ module lascon_top_tb #(
         // -------------------------------------------------------------------
         exp_digest = new[4];
 
-        // 1. Calculate Expected Result using Software Reference Model (BIG ENDIAN)
+        // 1. Calculate Expected Result using Software Reference Model (LITTLE ENDIAN)
         // --- Initialization ---
         sw_ref_state[0] = 64'h0000080000cc0004; // CXOF128 IV
         sw_ref_state[1] = 64'b0; sw_ref_state[2] = 64'b0; sw_ref_state[3] = 64'b0; sw_ref_state[4] = 64'b0;
@@ -642,13 +638,13 @@ module lascon_top_tb #(
         // Z_0: Length of Z in bits (6 bytes * 8 = 48 bits = 0x30)
         sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0030;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        // Z_1: "custom" + Pad (6 bytes) -> 64'h6375_7374_6f6d_8000
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6375_7374_6f6d_8000;
+        // Z_1: "custom" + Pad (6 bytes, LE)
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0001_6d6f_7473_7563;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (M = "message") ---
-        // M_0: "message" + Pad (7 bytes) -> 64'h6d65_7373_6167_6580
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6d65_7373_6167_6580;
+        // M_0: "message" + Pad (7 bytes, LE)
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0165_6761_7373_656d;
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing (32 Bytes = 4 Words) ---
@@ -657,14 +653,10 @@ module lascon_top_tb #(
             if (i < 3) sw_ref_state = ascon_perm(1'b1, sw_ref_state);
         end
 
-        // 2. Execute Test
-        // Note: We use Little-Endian for the AXI data array
-        // Z_0 = 0x30. Byte-swapped for AXI LE = 64'h3000_0000_0000_0000
-        // "custom"  = 6d 6f 74 73 75 63 -> 64'h0000_6d6f_7473_7563 (tkeep: 0x3F)
-        // "message" = 65 67 61 73 73 65 6d -> 64'h0065_6761_7373_656d (tkeep: 0x7F)
+        // 2. Execute Test (Little-Endian SP 800-232)
         execute_hash_test("Ascon-CXOF128: Valid Z ('custom') and M ('message')",
             MODE_CXOF, 32, exp_digest,
-            '{64'h3000_0000_0000_0000, 64'h0000_6d6f_7473_7563, 64'h0065_6761_7373_656d}, // Z_0 (swapped), Z_data, M_data
+            '{64'h0000_0000_0000_0030, 64'h0000_6d6f_7473_7563, 64'h0065_6761_7373_656d}, // Z_0, Z_data, M_data
             '{8'hFF, 8'h3F, 8'h7F},                    // Keeps
             '{TUSER_Z, TUSER_Z, TUSER_MSG},            // Users
             '{1'b0, 1'b1, 1'b1}                        // Lasts
@@ -685,13 +677,13 @@ module lascon_top_tb #(
         // --- Customization (Z) ---
         sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0040; // Length = 64 bits (0x40)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h70617373776f7264;    // "password"
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6472_6f77_7373_6170; // "password" (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h8000_0000_0000_0000; // Padder spillover
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0001; // Padder spillover
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (M) ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6173636f6e800000;    // "ascon" + Pad
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_016e_6f63_7361; // "ascon" + Pad (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing ---
@@ -703,7 +695,7 @@ module lascon_top_tb #(
         // 2. Execute Test
         execute_hash_test("Ascon-CXOF128: Block Boundary Z ('password'), Short M ('ascon')",
             MODE_CXOF, 32, exp_digest,
-            '{64'h4000_0000_0000_0000, 64'h6472_6f77_7373_6170, 64'h0000_006e_6f63_7361}, // Z_0, Z_data, M_data
+            '{64'h0000_0000_0000_0040, 64'h6472_6f77_7373_6170, 64'h0000_006e_6f63_7361}, // Z_0, Z_data, M_data
             '{8'hFF, 8'hFF, 8'h1F},                    // Keeps (Note Z_data is 0xFF, forcing spillover)
             '{TUSER_Z, TUSER_Z, TUSER_MSG},            // Users
             '{1'b0, 1'b1, 1'b1}                        // Lasts
@@ -724,15 +716,15 @@ module lascon_top_tb #(
         // --- Customization (Z) ---
         sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0058; // Length = 88 bits (0x58)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h637573746f6d5f73;    // "custom_s"
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h735f_6d6f_7473_7563; // "custom_s" (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h7472218000000000;    // "tr!" + pad
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0121_7274; // "tr!" + pad (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (M) ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h68656c6c6f20776f;    // "hello wo"
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h6f77_206f_6c6c_6568; // "hello wo" (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h726c648000000000;    // "rld" + pad
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0164_6c72; // "rld" + pad (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing ---
@@ -744,7 +736,7 @@ module lascon_top_tb #(
         // 2. Execute Test
         execute_hash_test("Ascon-CXOF128: Multi-Beat Z ('custom_str!') and M ('hello world')",
             MODE_CXOF, 32, exp_digest,
-            '{64'h5800_0000_0000_0000, 64'h735f_6d6f_7473_7563, 64'h0000_0000_0021_7274, 64'h6f77_206f_6c6c_6568, 64'h0000_0000_0064_6c72},
+            '{64'h0000_0000_0000_0058, 64'h735f_6d6f_7473_7563, 64'h0000_0000_0021_7274, 64'h6f77_206f_6c6c_6568, 64'h0000_0000_0064_6c72},
             '{8'hFF, 8'hFF, 8'h07, 8'hFF, 8'h07},
             '{TUSER_Z, TUSER_Z, TUSER_Z, TUSER_MSG, TUSER_MSG},
             '{1'b0, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -765,11 +757,11 @@ module lascon_top_tb #(
         // --- Customization (Z) ---
         sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_0008; // Length = 8 bits (0x08)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h5a80_0000_0000_0000; // "Z" + pad
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_015a; // "Z" + pad (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Absorbing (M) ---
-        sw_ref_state[0] = sw_ref_state[0] ^ 64'h4d80_0000_0000_0000; // "M" + pad
+        sw_ref_state[0] = sw_ref_state[0] ^ 64'h0000_0000_0000_014d; // "M" + pad (LE)
         sw_ref_state    = ascon_perm(1'b1, sw_ref_state);
 
         // --- Squeezing ---
@@ -781,7 +773,7 @@ module lascon_top_tb #(
         // 2. Execute Test (xof_len_bytes = 0)
         execute_hash_test("Ascon-CXOF128: Infinite Squeeze & Abort",
             MODE_CXOF, 0, exp_digest,
-            '{64'h0800_0000_0000_0000, 64'h0000_0000_0000_005a, 64'h0000_0000_0000_004d}, // Z_0, 'Z', 'M'
+            '{64'h0000_0000_0000_0008, 64'h0000_0000_0000_005a, 64'h0000_0000_0000_004d}, // Z_0, 'Z', 'M'
             '{8'hFF, 8'h01, 8'h01},
             '{TUSER_Z, TUSER_Z, TUSER_MSG},
             '{1'b0, 1'b1, 1'b1}
@@ -816,10 +808,10 @@ module lascon_top_tb #(
             sw_ref_state[0] ^= AD0;  sw_ref_state[1] ^= AD1;
             sw_ref_state = ascon_perm(1'b0, sw_ref_state);   // p^b (8 rounds)
             // Block 2 (Padding injected by padder because TLAST=1 & perfectly aligned)
-            sw_ref_state[0] ^= 64'h8000_0000_0000_0000;
+            sw_ref_state[0] ^= 64'h0000_0000_0000_0001;
             sw_ref_state = ascon_perm(1'b0, sw_ref_state);   // p^b (8 rounds)
 
-            sw_ref_state[4] ^= 64'h1;                        // Domain separation
+            sw_ref_state[4] ^= 64'h8000_0000_0000_0000;      // SP 800-232 Domain separation (bit 63)
 
             // --- PT phase ---
             // Block 1 (Data) - TLAST was intercepted, so hardware triggers a permutation
@@ -830,7 +822,7 @@ module lascon_top_tb #(
             sw_ref_state = ascon_perm(1'b0, sw_ref_state);   // p^b (8 rounds)
 
             // Block 2 (Padding injected by padder, TLAST=1) -> No permutation
-            sw_ref_state[0] ^= 64'h8000_0000_0000_0000;
+            sw_ref_state[0] ^= 64'h0000_0000_0000_0001;
             // sw_ref_state[1] ^= 64'h0; // No-op
 
             // --- Finalization ---
@@ -858,7 +850,7 @@ module lascon_top_tb #(
                 // Stream: K0, K1, N0, N1, AD0, AD1, CT0, CT1, Tag0, Tag1
                 execute_aead_dec_test("Ascon-AEAD128: Decryption Base Case (Round-Trip, all zeros)",
                     exp_pt,
-                    '{64'h0, 64'h0, 64'h0, 64'h0, 64'h0, 64'h0, swap_bytes(exp_ct[0]), swap_bytes(exp_ct[1]), swap_bytes(exp_tag[0]), swap_bytes(exp_tag[1])},
+                    '{64'h0, 64'h0, 64'h0, 64'h0, 64'h0, 64'h0, exp_ct[0], exp_ct[1], exp_tag[0], exp_tag[1]},
                     '{8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -872,12 +864,12 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[2];
 
-                exp_ct[0] = swap_bytes(64'h0857ed8d78094ffe);
-                exp_ct[1] = swap_bytes(64'h73d050622be52c15);
-                exp_tag[0] = swap_bytes(64'hc4bd7ee75a5b419a);
-                exp_tag[1] = swap_bytes(64'h724c15523dbd4855);
-                exp_pt[0] = 64'h0000000000000000;
-                exp_pt[1] = 64'h0000000000000000;
+                exp_ct[0]  = 64'hfe4f09788ded5708;
+                exp_ct[1]  = 64'h152ce52b6250d073;
+                exp_tag[0] = 64'hb808eebd0b87baec;
+                exp_tag[1] = 64'hba76c2bf0de241a1;
+                exp_pt[0]  = 64'h0000000000000000;
+                exp_pt[1]  = 64'h0000000000000000;
 
                 execute_aead_enc_test("Ascon-AEAD128: Empty AD, 1-Block PT (Encryption)",
                     exp_ct, exp_tag,
@@ -889,7 +881,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Empty AD, 1-Block PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0857ed8d78094ffe, 64'h73d050622be52c15, 64'hc4bd7ee75a5b419a, 64'h724c15523dbd4855},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'hfe4f09788ded5708, 64'h152ce52b6250d073, 64'hb808eebd0b87baec, 64'hba76c2bf0de241a1},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -904,10 +896,10 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[1];
 
-                exp_ct[0] = 64'hfe4f09788ded5708;
-                exp_tag[0] = 64'hd8697ff3abdb7f73;
-                exp_tag[1] = 64'h75b643c88ba5cf17;
-                exp_pt[0] = 64'h0000000000000000;
+                exp_ct[0]  = 64'hfe4f09788ded5708;
+                exp_tag[0] = 64'he26f967130497872;
+                exp_tag[1] = 64'hbfdcf29aa6997611;
+                exp_pt[0]  = 64'h0000000000000000;
 
                 execute_aead_enc_test("Ascon-AEAD128: Empty AD, Half-Block PT (Encryption)",
                     exp_ct, exp_tag,
@@ -919,7 +911,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Empty AD, Half-Block PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0857ed8d78094ffe, 64'h737fdbabf37f69d8, 64'h17cfa58bc843b675},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'hfe4f09788ded5708, 64'he26f967130497872, 64'hbfdcf29aa6997611},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b1, 1'b0, 1'b1}
@@ -934,12 +926,12 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[2];
 
-                exp_ct[0] = swap_bytes(64'h94803108c7950ed1);
-                exp_ct[1] = swap_bytes(64'hb7ff380d4e889886);
-                exp_tag[0] = swap_bytes(64'ha057f90d27a0d4e5);
-                exp_tag[1] = swap_bytes(64'h18f374d01e7da8f4);
-                exp_pt[0] = 64'h0000000000000000;
-                exp_pt[1] = 64'h0000000000000000;
+                exp_ct[0]  = 64'hcba82575b29db3bf;
+                exp_ct[1]  = 64'h0bba784db3c58585;
+                exp_tag[0] = 64'h6ec748c9cf8ad03e;
+                exp_tag[1] = 64'h16b5f79b3fef2552;
+                exp_pt[0]  = 64'h0000000000000000;
+                exp_pt[1]  = 64'h0000000000000000;
 
                 execute_aead_enc_test("Ascon-AEAD128: Partial AD, 1-Block PT (Encryption)",
                     exp_ct, exp_tag,
@@ -951,7 +943,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Partial AD, 1-Block PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000006e6f637361, 64'h94803108c7950ed1, 64'hb7ff380d4e889886, 64'ha057f90d27a0d4e5, 64'h18f374d01e7da8f4},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000006e6f637361, 64'hcba82575b29db3bf, 64'h0bba784db3c58585, 64'h6ec748c9cf8ad03e, 64'h16b5f79b3fef2552},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'h1f, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -966,12 +958,12 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[2];
 
-                exp_ct[0] = swap_bytes(64'hcbe3e86c002f16c8);
-                exp_ct[1] = swap_bytes(64'h6c00e433e6886022);
-                exp_tag[0] = swap_bytes(64'h892d0f63eff12bb2);
-                exp_tag[1] = swap_bytes(64'h1155d24ff814f720);
-                exp_pt[0] = 64'h0000000000000000;
-                exp_pt[1] = 64'h0000000000000000;
+                exp_ct[0]  = 64'hc4526f89776ea4e5;
+                exp_ct[1]  = 64'hdee3471fb6bd3032;
+                exp_tag[0] = 64'h431cb6c98626bb0a;
+                exp_tag[1] = 64'hff1ca25f4b2783a5;
+                exp_pt[0]  = 64'h0000000000000000;
+                exp_pt[1]  = 64'h0000000000000000;
 
                 execute_aead_enc_test("Ascon-AEAD128: Multi-Block AD (2 blocks), 1-Block PT (Encryption)",
                     exp_ct, exp_tag,
@@ -983,7 +975,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Multi-Block AD (2 blocks), 1-Block PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h4141414141414141, 64'h4141414141414141, 64'h4141414141414141, 64'h4141414141414141, 64'hcbe3e86c002f16c8, 64'h6c00e433e6886022, 64'h892d0f63eff12bb2, 64'h1155d24ff814f720},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h4141414141414141, 64'h4141414141414141, 64'h4141414141414141, 64'h4141414141414141, 64'hc4526f89776ea4e5, 64'hdee3471fb6bd3032, 64'h431cb6c98626bb0a, 64'hff1ca25f4b2783a5},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -998,12 +990,12 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[2];
 
-                exp_ct[0] = swap_bytes(64'h09a32b479552232c);
-                exp_ct[1] = swap_bytes(64'h043602155ff21d15);
-                exp_tag[0] = swap_bytes(64'h37ed31d38b703ae2);
-                exp_tag[1] = swap_bytes(64'h44c08ee334c4ca35);
-                exp_pt[0] = 64'h0000000000000000;
-                exp_pt[1] = 64'h0000000000000000;
+                exp_ct[0]  = 64'ha773543975f32f1a;
+                exp_ct[1]  = 64'hd98c4de39bde68db;
+                exp_tag[0] = 64'h6c19965597e574e3;
+                exp_tag[1] = 64'h85169c80041bdfd7;
+                exp_pt[0]  = 64'h0000000000000000;
+                exp_pt[1]  = 64'h0000000000000000;
 
                 execute_aead_enc_test("Ascon-AEAD128: Partial Multi-Block AD (2 full + 1 partial), 1-Block PT (Encryption)",
                     exp_ct, exp_tag,
@@ -1015,7 +1007,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Partial Multi-Block AD (2 full + 1 partial), 1-Block PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h4141414141414141, 64'h4141414141414141, 64'h0000004141414141, 64'h09a32b479552232c, 64'h043602155ff21d15, 64'h37ed31d38b703ae2, 64'h44c08ee334c4ca35},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h4141414141414141, 64'h4141414141414141, 64'h0000004141414141, 64'ha773543975f32f1a, 64'hd98c4de39bde68db, 64'h6c19965597e574e3, 64'h85169c80041bdfd7},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'h1f, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -1030,8 +1022,8 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[0];
 
-                exp_tag[0] = swap_bytes(64'h42b008e8a4f66c43);
-                exp_tag[1] = swap_bytes(64'h1d3311e6a8074107);
+                exp_tag[0] = 64'h43071d0e41d08061;
+                exp_tag[1] = 64'h425c3abaaf3902ab;
 
                 execute_aead_enc_test("Ascon-AEAD128: 1-Block AD, Empty PT (Encryption)",
                     exp_ct, exp_tag,
@@ -1043,7 +1035,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: 1-Block AD, Empty PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0, 64'h42b008e8a4f66c43, 64'h1d3311e6a8074107},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0, 64'h43071d0e41d08061, 64'h425c3abaaf3902ab},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'h00, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b1, 1'b0, 1'b1}
@@ -1058,10 +1050,10 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[1];
 
-                exp_ct[0] = swap_bytes(64'h000000928c3b46ec);
-                exp_tag[0] = swap_bytes(64'he67847287cc4506c);
-                exp_tag[1] = swap_bytes(64'h8a5b1eed7a31e082);
-                exp_pt[0] = swap_bytes(64'h0000006f6c6c6568);
+                exp_ct[0]  = 64'h000000b6c1cf4648;
+                exp_tag[0] = 64'h68b710aff0a7fad1;
+                exp_tag[1] = 64'h0b148d4c847c0381;
+                exp_pt[0]  = 64'h0000006f6c6c6568;
 
                 execute_aead_enc_test("Ascon-AEAD128: 1-Block AD, Partial PT (Encryption)",
                     exp_ct, exp_tag,
@@ -1073,7 +1065,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: 1-Block AD, Partial PT (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h000000928c3b46ec, 64'he67847287cc4506c, 64'h8a5b1eed7a31e082},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h000000b6c1cf4648, 64'h68b710aff0a7fad1, 64'h0b148d4c847c0381},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'h1f, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b1, 1'b0, 1'b1}
@@ -1088,16 +1080,16 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[4];
 
-                exp_ct[0] = swap_bytes(64'heeb10cadb00773d4);
-                exp_ct[1] = swap_bytes(64'h86bea57250fabc5a);
-                exp_ct[2] = swap_bytes(64'h1f13eb453763c639);
-                exp_ct[3] = swap_bytes(64'hda4a7c2ed3d69bc7);
-                exp_tag[0] = swap_bytes(64'hd8a2dc714f63aa94);
-                exp_tag[1] = swap_bytes(64'h3bcfb52826e40788);
-                exp_pt[0] = swap_bytes(64'h5050505050505050);
-                exp_pt[1] = swap_bytes(64'h5050505050505050);
-                exp_pt[2] = swap_bytes(64'h5050505050505050);
-                exp_pt[3] = swap_bytes(64'h5050505050505050);
+                exp_ct[0]  = 64'h37342e89fdf37370;
+                exp_ct[1]  = 64'h5deb3bc53e30fd74;
+                exp_ct[2]  = 64'h5d5e5b8c7c42f02b;
+                exp_ct[3]  = 64'h1cbf816452dce6ab;
+                exp_tag[0] = 64'hf2cae830f672933a;
+                exp_tag[1] = 64'h4486a1e8078a6012;
+                exp_pt[0]  = 64'h5050505050505050;
+                exp_pt[1]  = 64'h5050505050505050;
+                exp_pt[2]  = 64'h5050505050505050;
+                exp_pt[3]  = 64'h5050505050505050;
 
                 execute_aead_enc_test("Ascon-AEAD128: 1-Block AD, Multi-Block PT (2 blocks) (Encryption)",
                     exp_ct, exp_tag,
@@ -1109,7 +1101,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: 1-Block AD, Multi-Block PT (2 blocks) (Decryption)",
                     exp_pt,
-                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'heeb10cadb00773d4, 64'h86bea57250fabc5a, 64'h1f13eb453763c639, 64'hda4a7c2ed3d69bc7, 64'hd8a2dc714f63aa94, 64'h3bcfb52826e40788},
+                    '{64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 64'h37342e89fdf37370, 64'h5deb3bc53e30fd74, 64'h5d5e5b8c7c42f02b, 64'h1cbf816452dce6ab, 64'hf2cae830f672933a, 64'h4486a1e8078a6012},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 1'b1}
@@ -1124,12 +1116,12 @@ module lascon_top_tb #(
                 ascon_word_t exp_tag[2];
                 ascon_word_t exp_pt[] = new[2];
 
-                exp_ct[0] = swap_bytes(64'h28e75d4038c7ddf5);
-                exp_ct[1] = swap_bytes(64'h11a7d5e9dfb1493c);
-                exp_tag[0] = 64'h9b77394172a7da76;
-                exp_tag[1] = 64'hde16b478b7bb6326;
-                exp_pt[0] = swap_bytes(64'h3736353433323130);
-                exp_pt[1] = swap_bytes(64'h3f3e3d3c3b3a3938);
+                exp_ct[0]  = 64'h5f3a60c612b0c732;
+                exp_ct[1]  = 64'h8cfedb3f2285fa61;
+                exp_tag[0] = 64'hfb21e36528970422;
+                exp_tag[1] = 64'hbdd86b4db45a461c;
+                exp_pt[0]  = 64'h3736353433323130;
+                exp_pt[1]  = 64'h3f3e3d3c3b3a3938;
 
                 execute_aead_enc_test("Ascon-AEAD128: Non-Zero Data Vectors (Encryption)",
                     exp_ct, exp_tag,
@@ -1141,7 +1133,7 @@ module lascon_top_tb #(
 
                 execute_aead_dec_test("Ascon-AEAD128: Non-Zero Data Vectors (Decryption)",
                     exp_pt,
-                    '{64'h0706050403020100, 64'h0f0e0d0c0b0a0908, 64'h1716151413121110, 64'h1f1e1d1c1b1a1918, 64'h2726252423222120, 64'h2f2e2d2c2b2a2928, 64'h28e75d4038c7ddf5, 64'h11a7d5e9dfb1493c, 64'h76daa7724139779b, 64'h2663bbb778b416de},
+                    '{64'h0706050403020100, 64'h0f0e0d0c0b0a0908, 64'h1716151413121110, 64'h1f1e1d1c1b1a1918, 64'h2726252423222120, 64'h2f2e2d2c2b2a2928, 64'h5f3a60c612b0c732, 64'h8cfedb3f2285fa61, 64'hfb21e36528970422, 64'hbdd86b4db45a461c},
                     '{8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hff, 8'hFF, 8'hFF},
                     '{TUSER_KEY, TUSER_KEY, TUSER_NONCE, TUSER_NONCE, TUSER_AD, TUSER_AD, TUSER_CT, TUSER_CT, TUSER_TAG, TUSER_TAG},
                     '{1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1}

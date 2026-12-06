@@ -385,6 +385,8 @@ module lascon_nist_kat_tb #(
 
             if (starts_with(clean, "Count = ")) begin
                 void'($sscanf(clean, "Count = %d", count_val));
+            end else if (clean == "Msg =") begin
+                msg_bytes.delete();
             end else if (starts_with(clean, "Msg = ")) begin
                 parse_hex_bytes(clean.substr(6, clean.len() - 1), msg_bytes);
             end else if (starts_with(clean, "MD = ")) begin
@@ -443,8 +445,12 @@ module lascon_nist_kat_tb #(
 
             if (starts_with(clean, "Count = ")) begin
                 void'($sscanf(clean, "Count = %d", count_val));
+            end else if (clean == "Msg =") begin
+                msg_bytes.delete();
             end else if (starts_with(clean, "Msg = ")) begin
                 parse_hex_bytes(clean.substr(6, clean.len() - 1), msg_bytes);
+            end else if (clean == "Z =") begin
+                z_bytes.delete();
             end else if (starts_with(clean, "Z = ")) begin
                 parse_hex_bytes(clean.substr(4, clean.len() - 1), z_bytes);
             end else if (starts_with(clean, "MD = ")) begin
@@ -515,8 +521,12 @@ module lascon_nist_kat_tb #(
                 parse_hex_bytes(clean.substr(6, clean.len() - 1), key_bytes);
             end else if (starts_with(clean, "Nonce = ")) begin
                 parse_hex_bytes(clean.substr(8, clean.len() - 1), nonce_bytes);
+            end else if (clean == "PT =") begin
+                pt_bytes.delete();
             end else if (starts_with(clean, "PT = ")) begin
                 parse_hex_bytes(clean.substr(5, clean.len() - 1), pt_bytes);
+            end else if (clean == "AD =") begin
+                ad_bytes.delete();
             end else if (starts_with(clean, "AD = ")) begin
                 parse_hex_bytes(clean.substr(5, clean.len() - 1), ad_bytes);
             end else if (starts_with(clean, "CT = ")) begin

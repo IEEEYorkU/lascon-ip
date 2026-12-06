@@ -97,9 +97,9 @@ module aead_fsm(
 
 );
 
-    // Ascon-128a Parameters (r=128, a=12, b=8)
+    // Ascon-AEAD128 Parameters (NIST SP 800-232: r=128, a=12, b=8, Little-Endian)
     localparam ascon_word_t AEAD128_IV = 64'h00001000808c0001; // IV <-  0x00001000808c0001
-    localparam ascon_word_t DSEP = 64'h0000000000000001; // DSEP <- 0x0000000000000001
+    localparam ascon_word_t DSEP = 64'h8000000000000000; // SP 800-232 Domain Sep: S4[63] (0^319 || 1)
     localparam logic ROUND_PA = 1'b1;  // 12 round permutation
     localparam logic ROUND_PB = 1'b0;  // 8 round permutation
 
@@ -163,32 +163,31 @@ module aead_fsm(
     // because TKEEP bit 0 (AXI byte 0) maps to BE byte 7 (bits 63:56).
     function automatic logic [63:0] tkeep_to_mask(input logic [7:0] tkeep);
         logic [63:0] mask;
-        mask[63:56] = tkeep[0] ? 8'hFF : 8'h00;
-        mask[55:48] = tkeep[1] ? 8'hFF : 8'h00;
-        mask[47:40] = tkeep[2] ? 8'hFF : 8'h00;
-        mask[39:32] = tkeep[3] ? 8'hFF : 8'h00;
-        mask[31:24] = tkeep[4] ? 8'hFF : 8'h00;
-        mask[23:16] = tkeep[5] ? 8'hFF : 8'h00;
-        mask[15:8]  = tkeep[6] ? 8'hFF : 8'h00;
-        mask[7:0]   = tkeep[7] ? 8'hFF : 8'h00;
+        mask[7:0]   = tkeep[0] ? 8'hFF : 8'h00;
+        mask[15:8]  = tkeep[1] ? 8'hFF : 8'h00;
+        mask[23:16] = tkeep[2] ? 8'hFF : 8'h00;
+        mask[31:24] = tkeep[3] ? 8'hFF : 8'h00;
+        mask[39:32] = tkeep[4] ? 8'hFF : 8'h00;
+        mask[47:40] = tkeep[5] ? 8'hFF : 8'h00;
+        mask[55:48] = tkeep[6] ? 8'hFF : 8'h00;
+        mask[63:56] = tkeep[7] ? 8'hFF : 8'h00;
         return mask;
     endfunction
 
-    // Finds the bit index of the 0x80 padding byte to inject.
-    // E.g., if TKEEP = 8'h0F, the first invalid byte is AXI byte 4.
-    // AXI byte 4 maps to BE byte 3 (bits 31:24). The MSB is bit 31.
+    // Finds the bit index of the NIST SP 800-232 Little-Endian 0x01 padding byte to inject.
+    // E.g., if TKEEP = 8'h0F, the first invalid byte is byte 4 (bits 39:32); LSB is bit 32.
     function automatic logic [63:0] get_padding_bit(input logic [7:0] tkeep);
         logic [63:0] pad;
         pad = 64'h0;
-        casex (tkeep)
-            8'bxxxx_xxx0: pad[63] = 1'b1;
-            8'bxxxx_xx01: pad[55] = 1'b1;
-            8'bxxxx_x011: pad[47] = 1'b1;
-            8'bxxxx_0111: pad[39] = 1'b1;
-            8'bxxx0_1111: pad[31] = 1'b1;
-            8'bxx01_1111: pad[23] = 1'b1;
-            8'bx011_1111: pad[15] = 1'b1;
-            8'b0111_1111: pad[7]  = 1'b1;
+        casez (tkeep)
+            8'b????_???0: pad[0]  = 1'b1;
+            8'b????_??01: pad[8]  = 1'b1;
+            8'b????_?011: pad[16] = 1'b1;
+            8'b????_0111: pad[24] = 1'b1;
+            8'b???0_1111: pad[32] = 1'b1;
+            8'b??01_1111: pad[40] = 1'b1;
+            8'b?011_1111: pad[48] = 1'b1;
+            8'b0111_1111: pad[56] = 1'b1;
             default:      pad = 64'h0;
         endcase
         return pad;
@@ -508,9 +507,9 @@ module aead_fsm(
                             data_o     = DSEP;
                         end
                         CTX_CT_PAD: begin
-                            // Padding byte: 0x80 XOR into S0 MSB
+                            // Padding byte: SP 800-232 0x01 XOR into S0 LSB
                             word_sel_o = 3'd0;
-                            data_o     = 64'h80000000_00000000;
+                            data_o     = 64'h00000000_00000001;
                         end
                         CTX_DATA: ; // No post-permutation operations required
                         default: ;
@@ -562,17 +561,13 @@ module aead_fsm(
             ST_CT_IN: begin
                 padded_tready_o = m_axis_tready_i;
                 if (padded_tvalid_i && m_axis_tready_i) begin
-                    logic [63:0] ct_mask;
-                    logic [63:0] pad_bit;
-                    ct_mask = tkeep_to_mask(padded_tkeep_raw_i);
-                    pad_bit = get_padding_bit(padded_tkeep_raw_i);
-
                     write_en_o      = 1'b1;
                     in_data_sel_o   = DATA_IN_AEAD_SEL; // We use direct overwrite because we manually compute the mixed value
                     word_sel_o      = {2'b00, dat_word_r};
 
-                    // State update: Valid bytes take CT. Invalid bytes keep State ^ 0x80 (padding).
-                    data_o          = (padded_tdata_i & ct_mask) | ((core_data_i ^ pad_bit) & ~ct_mask);
+                    // State update: Valid bytes take CT. Invalid bytes keep State ^ 0x01 (padding).
+                    data_o          = (padded_tdata_i & tkeep_to_mask(padded_tkeep_raw_i)) |
+                                      ((core_data_i ^ get_padding_bit(padded_tkeep_raw_i)) & ~tkeep_to_mask(padded_tkeep_raw_i));
 
                     m_axis_tdata_o  = core_data_i ^ padded_tdata_i;
                     m_axis_tvalid_o = 1'b1;
@@ -582,20 +577,20 @@ module aead_fsm(
                 end
             end
 
-            // CT_PAD_0: Inject 0x80 into S1 when CT ends on word 0 boundary.
+            // CT_PAD_0: Inject SP 800-232 0x01 into S1 when CT ends on word 0 boundary.
             ST_CT_PAD_0: begin
                 write_en_o    = 1'b1;
                 in_data_sel_o = DATA_IN_XOR_AEAD_SEL;
                 word_sel_o    = 3'd1;
-                data_o        = 64'h80000000_00000000;
+                data_o        = 64'h00000000_00000001;
             end
 
-            // TAG_INIT: Pre-final-permutation key XOR.
+            // TAG_INIT: Pre-final-permutation key XOR into S2 (cnt=0) and S3 (cnt=1).
             ST_TAG_INIT: begin
                 if (shared_cnt_r < 3'd2) begin
                     write_en_o    = 1'b1;
                     in_data_sel_o = DATA_IN_XOR_AEAD_SEL;
-                    word_sel_o    = (shared_cnt_r == 3'd0) ? 3'd3 : 3'd4;
+                    word_sel_o    = (shared_cnt_r == 3'd0) ? 3'd2 : 3'd3;
                     data_o        = (shared_cnt_r == 3'd0) ? shared_key_tag_r[0] : shared_key_tag_r[1];
                 end
             end
