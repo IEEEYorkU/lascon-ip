@@ -191,9 +191,9 @@ module lascon_top #(
             core_write_en_i     = aead_write_en;
             core_in_data_sel    = aead_in_data_sel;
 
-            // AXI Stream Handshake Muxing
+            // AXI Stream Handshake Muxing (NIST SP 800-232 Little-Endian)
             padded_tready       = aead_s_axis_tready;
-            m_axis_tdata        = aead_m_axis_tvalid ? swap_bytes(aead_m_axis_tdata) : 64'b0;
+            m_axis_tdata        = aead_m_axis_tvalid ? aead_m_axis_tdata : 64'b0;
             m_axis_tvalid       = aead_m_axis_tvalid;
             m_axis_tlast        = aead_m_axis_tlast;
             m_axis_tuser        = aead_m_axis_tuser;
@@ -211,9 +211,9 @@ module lascon_top #(
             // AXI Stream Handshake Muxing
             padded_tready       = hash_s_axis_tready;
 
-            // Swap the Big-Endian core output back to Little-Endian for the AXI Master
+            // Output Little-Endian core state directly to AXI Master
             // Security: Don't broadcast garbage data when not valid
-            m_axis_tdata        = hash_m_axis_tvalid ? swap_bytes(core_data_o) : 64'b0;
+            m_axis_tdata        = hash_m_axis_tvalid ? core_data_o : 64'b0;
 
             m_axis_tvalid       = hash_m_axis_tvalid;
             m_axis_tlast        = hash_m_axis_tlast;
@@ -222,6 +222,10 @@ module lascon_top #(
         end
     end
 
+    // Mode decode for gating sub-FSM start pulses (prevents inactive FSM from launching)
+    logic is_aead_mode;
+    assign is_aead_mode = (mode_i == MODE_AEAD_ENC || mode_i == MODE_AEAD_DEC);
+
     // --- AEAD FSM ---
     aead_fsm u_aead_fsm (
         .clk             (clk),
@@ -229,7 +233,7 @@ module lascon_top #(
 
         // AEAD FSM Control I/O
         .mode_i          (mode_i),
-        .start_i         (start_i),           // Direct from top-level
+        .start_i         (start_i & is_aead_mode), // Gated so Hash/XOF starts don't launch AEAD FSM
         .busy_o          (aead_busy),         // Intermediate wire for muxing
         .done_o          (aead_done),         // Intermediate wire for muxing
         .tag_fail_o      (aead_tag_fail),     // Intermediate wire for muxing
@@ -270,7 +274,7 @@ module lascon_top #(
         // Hash FSM Control I/O
         .mode_i                 (mode_i),
         .xof_len_i              (xof_len_i),         // Requested output length for XOF/CXOF (e.g., 32 bits)
-        .start_i                (start_i),           // Direct from top-level
+        .start_i                (start_i & ~is_aead_mode), // Gated so AEAD starts don't launch Hash FSM
         .abort_i                (abort_i),           // Pulse high to terminate continuous squeezing
         .busy_o                 (hash_busy),         // Intermediate wire for muxing
         .done_o                 (hash_done),         // Intermediate wire for muxing
